@@ -2,6 +2,7 @@
 #define UNICODE
 #define _UNICODE
 #include "device_manager.hpp"
+#include "island_pipe.hpp"
 #include "startup.hpp"
 #include <shellapi.h>
 #include <dwmapi.h>
@@ -22,6 +23,7 @@ HFONT font{};
 HBRUSH field{};
 NOTIFYICONDATAW icon{};
 
+display::IslandPipe islandPipe;
 Snapshot view;
 float scale = 1;
 bool picturePanel = false;
@@ -285,6 +287,7 @@ void click(int x, int y) {
 
 // После перезапуска Проводника Windows теряет зарегистрированные значки.
 LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
+    if(message==display::IslandPipe::request){islandPipe.dispatch(devices);return 0;}
     if (message == explorerStarted) { Shell_NotifyIconW(NIM_ADD,&icon); return 0; }
     int x = int(short(LOWORD(l))/scale), y = int(short(HIWORD(l))/scale);
     switch (message) {
@@ -470,6 +473,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR options,int) {
     preferences=config->load();
     keyError=hotkeys.configure(window,preferences);
     devices.start(window);
+    islandPipe.start(window);
     SetTimer(window,4,2200,nullptr);
     SetTimer(window,5,22000,nullptr);
     if (Text(options) != L"--background") show();
@@ -480,6 +484,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR options,int) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    islandPipe.stop();
     devices.stop();
 
     DestroyIcon(icon.hIcon);
