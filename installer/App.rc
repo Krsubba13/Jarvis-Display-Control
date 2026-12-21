@@ -1,0 +1,27 @@
+#include <winver.h>
+#include "release.h"
+1 ICON "Jarvis.ico"
+1 VERSIONINFO
+FILEVERSION FILE_NUMBERS
+PRODUCTVERSION FILE_NUMBERS
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041904B0"
+    BEGIN
+      VALUE "FileDescription", APP_TITLE
+      VALUE "FileVersion", RELEASE_TEXT
+      VALUE "OriginalFilename", APP_FILENAME
+      VALUE "ProductName", "Jarvis Display Control"
+      VALUE "ProductVersion", RELEASE_TEXT
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0419, 1200
+  END
+END
