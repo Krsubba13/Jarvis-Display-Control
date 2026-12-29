@@ -21,6 +21,7 @@
 /installer/*
 !/installer/.gitignore
 !/installer/App.rc
+!/installer/DisplayIcon.rc
 !/installer/BuildRelease.ps1
 !/installer/CompileRelease.cmd
 !/installer/Jarvis.ico

@@ -12,11 +12,18 @@ int main(int argc,char** argv){
     monitor.values[Feature::input]={17,255};monitor.inputs={17,18};
     manager.monitors={monitor};
     auto list=pipe.process(manager,L"JDC/1\tLIST");
-    if(list.find(L"display-1\tFixture\t1\t50")==Text::npos)return 1;
-    for(auto invalid:{L"JDC/2\tLIST",L"JDC/1\tSET\tdisplay-1\tbrightness\t101",
-        L"JDC/1\tSET\tdisplay-1\tinput\t19",L"JDC/1\tSET\tdisplay-1\tpower\t1"})
+    auto begin=list.find(L"display-");
+    if(begin==Text::npos || list.find(L"\tFixture\t1\t50")==Text::npos)return 1;
+    auto id=list.substr(begin,list.find(L'\t',begin)-begin);
+    Text set=L"JDC/1\tSET\t"+id+L"\t";
+    for(auto invalid:{Text(L"JDC/2\tLIST"),set+L"brightness\t101",set+L"input\t19",set+L"power\t1"})
         if(pipe.process(manager,invalid)!=L"JDC/1\tERROR\n")return 2;
-    if(pipe.process(manager,L"JDC/1\tSET\tdisplay-1\tbrightness\t45")!=list)return 3;
+    if(pipe.process(manager,set+L"brightness\t45")!=list)return 3;
+    auto second=monitor;second.id=L"ddc:other";second.model=L"Other";
+    manager.monitors={second,monitor};
+    IslandPipe restarted;
+    if(restarted.process(manager,L"JDC/1\tLIST").find(id+L"\tFixture")==Text::npos)return 5;
+    manager.monitors={monitor};
     if(argc==2&&(std::string_view(argv[1])=="--fixture"||std::string_view(argv[1])=="--read-only")){
         monitor::Gateway gateway;
         if(std::string_view(argv[1])=="--read-only"){

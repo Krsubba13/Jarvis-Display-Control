@@ -42,13 +42,13 @@ void theme() {
     dark = !light;
     BOOL animation=TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&animation,0);
-    background = Color(dark ? 0xff171b24 : 0xfff2f5fa);
-    surface = Color(dark ? 0xff242a36 : 0xffffffff);
+    background = Color(dark ? 0xff000000 : 0xffeaf4fa);
+    surface = Color(dark ? 0xff0e1116 : 0xffffffff);
     ink = Color(dark ? 0xfff4f6fb : 0xff192236);
     muted = Color(dark ? 0xffaab5c9 : 0xff526079);
-    accent = Color(dark ? 0xff65e3ce : 0xff007565);
-    tint = Color(dark ? 0xff173f39 : 0xffd5f3ea);
-    line = Color(dark ? 0xff3d4658 : 0xffdbe1ec);
+    accent = Color(dark ? 0xff4fe8ff : 0xff346799);
+    tint = Color(dark ? 0xff102529 : 0xffdbeaf6);
+    line = Color(dark ? 0xff282d35 : 0xffdbe1ec);
     animate=animation!=FALSE;
     if (field) DeleteObject(field);
     field = CreateSolidBrush(surface.ToCOLORREF());
@@ -85,6 +85,7 @@ void label(Graphics& g, Text text, int x, int y, int w, int h, Color color,
 
 void moveSlider(int x);
 #include "display_ui.hpp"
+#include "google_panel.hpp"
 
 bool allowed(Action action) { return view.online && !view.denied.contains(action); }
 bool sliderEnabled(int which) {
@@ -127,23 +128,27 @@ void paint() {
         g.ScaleTransform(scale,scale);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        LinearGradientBrush wash(Point(0,0),Point(210,height),blend(background,accent,dark?8:7),background);
+        LinearGradientBrush wash(Point(0,0),Point(210,height),blend(background,accent,dark?0:4),background);
         wash.SetWrapMode(WrapModeTileFlipXY);
         g.FillRectangle(&wash,0,0,width,height);
         auto link=currentLink();
         Text summary=linkText(link);
-        if(monitorMode() && !monitorMessage.empty()) summary=monitorMessage;
+        if(googleMode())summary=devices.android.id==currentId()?devices.android.detail:L"Google TV · подключение";
+        else if(monitorMode() && !monitorMessage.empty()) summary=monitorMessage;
         else if(!monitorMode() && !view.status.empty() && (view.online || view.failed)) summary=view.status;
+        if(noPanel())summary=L"Выберите устройство";
         if(settingsPage) summary=L"Настройки устройств";
         if(sheet!=Sheet::none) summary=L"Выбор параметров";
-        titleBar(g,link,summary,!monitorMode() && !settingsPage && sheet==Sheet::none && powerEnabled());
+        titleBar(g,link,summary,!noPanel() && !monitorMode() && !settingsPage && sheet==Sheet::none && (googleMode()?googleKeyEnabled(26):powerEnabled()));
         if(sheet!=Sheet::none) drawSheet(g);
         else {
             tabs(g);
             if(settingsPage) drawSettings(g);
             else {
                 deviceCard(g);
-                if(monitorMode()) drawMonitor(g);
+                if(noPanel())button(g,18,212,356,42,L"Автопоиск ТВ");
+                else if(googleMode()) drawGoogle(g);
+                else if(monitorMode()) drawMonitor(g);
                 else {
                     card(g,18,198,214,38,false,10);
                     label(g,L"IPv4",30,198,48,38,muted,13,true);
@@ -190,7 +195,9 @@ void show() {
     scale = std::min(GetDpiForWindow(window)/96.f, float(work.bottom-work.top-24)/height);
     SetWindowPos(window,HWND_TOPMOST,work.right-px(width)-12,work.bottom-px(height)-12,
         px(width),px(height),SWP_SHOWWINDOW);
-    MoveWindow(address,px(77),px(158+offset),px(145),px(23),TRUE);
+    // Скруглённый силуэт окна масштабируется вместе с капсулой Jarvis Island.
+    auto region=CreateRoundRectRgn(0,0,px(width)+1,px(height)+1,px(56),px(56));
+    if(region && !SetWindowRgn(window,region,TRUE))DeleteObject(region);
     auto previous = font;
     font = CreateFontW(-px(15),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     SendMessageW(address,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
@@ -208,6 +215,7 @@ void change(Action action, int value = 0, Text argument = {}) {
 }
 
 void manual() {
+    if(googleMode()){connectGoogle();return;}
     wchar_t text[32]{};
     GetWindowTextW(address,text,32);
     worker.post({Task::manual,{},Action{},0,text});
@@ -228,6 +236,16 @@ void click(int x, int y) {
         return;
     }
     if(y<offset+84) {
+        if(noPanel())return;
+        if(googleMode()){
+            if(!settingsPage && y>=18 && y<=64 && x>=326 && googleKeyEnabled(26)){
+                auto id=currentId();menuOpen=true;
+                auto answer=MessageBoxW(window,L"Переключить питание Google TV?",launcher::name,MB_YESNO|MB_DEFBUTTON2);
+                menuOpen=false;
+                if(answer==IDYES && currentId()==id)devices.google.send(id,26);
+            }
+            return;
+        }
         if(!settingsPage && !monitorMode() && y>=18 && y<=64 && x>=326 && powerEnabled()) {
             if(!view.online) worker.post({Task::wake,view.device});
             else {
@@ -253,6 +271,8 @@ void click(int x, int y) {
         else openSheet(Sheet::devices);
         return;
     }
+    if(noPanel()){if(y>=164 && y<=206)startSearch();return;}
+    if(googleMode()){googleClick(x,y+offset);return;}
     if(monitorMode()) {monitorClick(x,y);return;}
     if (picturePanel && y >= 202 && y <= 392) {
         for (auto& b : pictureButtons) {
@@ -287,7 +307,11 @@ void click(int x, int y) {
 
 // После перезапуска Проводника Windows теряет зарегистрированные значки.
 LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
-    if(message==display::IslandPipe::request){islandPipe.dispatch(devices);return 0;}
+    if(message==display::IslandPipe::request){
+        if(islandPipe.dispatch(devices,w)){show();startSearch();}
+        else if(!IsWindowVisible(handle))islandPipe.refresh(devices);
+        return 0;
+    }
     if (message == explorerStarted) { Shell_NotifyIconW(NIM_ADD,&icon); return 0; }
     int x = int(short(LOWORD(l))/scale), y = int(short(HIWORD(l))/scale);
     switch (message) {
@@ -295,6 +319,8 @@ LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
         hotkeys.input(l,media);
         return DefWindowProcW(handle,message,w,l);
     case WM_HOTKEY: hotkeys.volume(w,media); return 0;
+    case google_tv::updated: googleUpdate();return 0;
+    case google_tv::forgetResult:case webos::forgetResult: removalFinished(w!=0);return 0;
     case monitor::updated: monitorUpdate(); return 0;
     case mediaResult: return 0;
     case WM_POWERBROADCAST:
@@ -319,10 +345,11 @@ LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
         if(w==9) updateTransition();
         if(w==7) hotkeys.tick(media);
         if(w==3) {KillTimer(handle,3); devices.scanning=true; devices.ddc.post({monitor::Operation::scan});}
+        if(w==4 && sheet==Sheet::search)finishSearch();
         if(w==4 && IsWindowVisible(handle) && !monitorDrag && !hotkeys.held() && !devices.scanning) {
             if(sheet!=Sheet::none || settingsPage) devices.ddc.post({monitor::Operation::poll});
             else if(monitorMode()) devices.ddc.post({monitor::Operation::poll,preferences.panel});
-            if(sheet!=Sheet::none && !view.connecting && GetTickCount64()-view.discoveryTime>30000) worker.post({Task::scan});
+            if(sheet!=Sheet::none && sheet!=Sheet::search && !view.connecting && GetTickCount64()-view.discoveryTime>30000) worker.post({Task::scan});
         }
         if(w==5 && !hotkeys.held() && ((monitorMode() && (!selectedScreen() || selectedScreen()->values.empty())) ||
             (display::isMonitor(preferences.brightness) && !devices.screen(preferences.brightness)) ||
@@ -348,14 +375,16 @@ LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
         }
         view = std::move(next);
         devices.television=view;
+        if(view.online)devices.dismissed.erase(view.device.uuid);
+        finishSearch();
         devices.rememberNames();
         InvalidateRect(window,nullptr,FALSE);
         return 0;
     }
     case WM_LBUTTONDOWN:
         pressX=cursorX=x; pressY=cursorY=y;
-        if(sheet==Sheet::none && !settingsPage && ((monitorMode() && y>=236 && y<=408) ||
-            (!monitorMode() && !picturePanel && (abs(y-307)<=14 || abs(y-372)<=14) && (y<340 || sliderEnabled(2))))) {
+        if(!noPanel() && sheet==Sheet::none && !settingsPage && ((monitorMode() && y>=236 && y<=408) ||
+            (!googleMode() && !monitorMode() && !picturePanel && (abs(y-307)<=14 || abs(y-372)<=14) && (y<340 || sliderEnabled(2))))) {
             click(x,y);
             if(drag || monitorDrag) return 0;
         }
@@ -381,6 +410,7 @@ LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
         if(sheet!=Sheet::none) {
             if(w==VK_DOWN || w==VK_UP) sheetScroll(w==VK_DOWN?1:-1,true);
             if(w==VK_RETURN) pick(focusRow);
+            if(w==VK_DELETE && sheet==Sheet::devices)askRemoval(focusRow);
         }
         return 0;
     case WM_LBUTTONUP:
@@ -418,13 +448,20 @@ LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
     return DefWindowProcW(handle,message,w,l);
 }
 
+// Для трея загружаем подходящий размер того же ресурса, что у EXE.
 HICON makeIcon() {
+    int side=GetSystemMetrics(SM_CXSMICON);
+    auto iconHandle=LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1),
+                                IMAGE_ICON,side,side,LR_DEFAULTCOLOR);
+    if(iconHandle)return static_cast<HICON>(iconHandle);
+    // Запасной вариант для локальной сборки без ресурсов.
     Bitmap bitmap(64,64);
     Graphics g(&bitmap);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
-    box(g,1,7,62,44,10,Color(0xff39d4b0));
-    box(g,7,13,50,32,6,Color(0xff10263a));
-    box(g,18,54,28,6,3,Color(0xff39d4b0));
+    box(g,1,7,62,44,10,Color(0xff9caabd));
+    box(g,4,10,56,38,8,Color(0xff141923));
+    box(g,8,14,48,30,5,Color(0xff39485c));
+    box(g,18,54,28,6,3,Color(0xff8999ad));
     HICON result{};
     bitmap.GetHICON(&result);
     return result;
@@ -445,6 +482,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR options,int) {
     WNDCLASSW type{};
     type.lpfnWndProc = procedure;
     type.hInstance = instance;
+    type.hIcon = LoadIconW(instance,MAKEINTRESOURCEW(1));
     type.lpszClassName = L"JarvisDisplayPanel";
     type.hCursor = LoadCursorW(nullptr,IDC_ARROW);
     if (!RegisterClassW(&type)) return 2;
@@ -472,7 +510,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR options,int) {
     config=std::make_unique<display::Configuration>(storageDirectory().parent_path()/L"DisplayControl"/L"settings.json");
     preferences=config->load();
     keyError=hotkeys.configure(window,preferences);
-    devices.start(window);
+    devices.start(window,google_tv::validId(preferences.panel)?preferences.panel:preferences.volume);
     islandPipe.start(window);
     SetTimer(window,4,2200,nullptr);
     SetTimer(window,5,22000,nullptr);

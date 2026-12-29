@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.3 · local build
+
+- Forget a saved LG or Google TV from Devices, including an offline TV. Clear the local pairing and its key assignments after confirmation. Disconnected monitors can also be removed from the session list.
+- Use a dark graphite display icon for the tray, application and installer.
+
+## 1.1.2 · local build
+
+- Combine LG webOS and Google TV discovery in a single list. Wait for both protocols before selecting a sole result. Group both manual IP options in the search card.
+
+## 1.1.1 · local build
+
+- Added on-demand Google TV discovery from the device menu and Island, a private-network neighbor fallback and automatic connection for one result.
+- Reduced JDC/1 latency, hid redundant HDMI entries without DDC controls and replaced raw device identifiers with opaque aliases.
+
+## 1.1.0 · local build
+
+- Added Android TV Remote v2 discovery, manual IPv4, screen-code pairing, DPAPI profiles, pinned reconnect and a Google TV remote for Haier testing.
+- Adapted Jarvis Island OLED Black and Light styling, navigation pills and neon controls.
+- Exposed reported Google TV audio state and commands through JDC/1. Added offline Google TV and Island protocol checks to the build.
+- The unsigned local build has been tested with a TLS fixture. No 1.1.0 GitHub release has been published.
+
 ## 1.0.0
 
 First public release of Jarvis Display Control for Windows 11 x64.

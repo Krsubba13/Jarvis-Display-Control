@@ -15,6 +15,13 @@ struct Preferences {
     Text brightness=L"ultragear", volume=L"windows", panel;
     int step=5;
 };
+// Открепляем только назначения удаляемого устройства. Значение none
+// оставляет панель без цели, даже если в фоне ещё подключён другой LG.
+inline void clearAssignments(Preferences& settings,const Text& id){
+    if(settings.volume==id)settings.volume=L"windows";
+    if(settings.brightness==id)settings.brightness=L"windows";
+    if(settings.panel==id)settings.panel=L"none";
+}
 class Configuration {
     std::filesystem::path path;
 public:

@@ -3,6 +3,7 @@
 #include <sddl.h>
 #include <thread>
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 #pragma comment(lib,"advapi32.lib")
 
@@ -13,6 +14,9 @@ class IslandPipe {
     using F=monitor::Feature;
     std::mutex guard;
     Text pending,reply;
+    std::condition_variable answered;
+    unsigned serial=0;
+    ULONGLONG sampled=0;
     std::map<Text,Text> handles;
     std::jthread thread;
     static bool valid(const Text& value) {
@@ -25,7 +29,12 @@ class IslandPipe {
     // Наружу передаётся локальная метка вместо адреса ТВ, UUID и пути монитора.
     Text alias(const Text& id) {
         auto& tag=handles[id];
-        if(tag.empty())tag=L"display-"+std::to_wstring(handles.size());
+        if(tag.empty()){
+            // Идентификатор не зависит от порядка появления экранов. После
+            // перезапуска сервера отложенная команда не уйдёт соседнему ТВ.
+            auto hash=google_tv::hex(google_tv::digest(winrt::to_string(id)).substr(0,16));
+            tag=L"display-"+Text(hash.begin(),hash.end());
+        }
         return tag;
     }
     struct Resource {
@@ -74,13 +83,18 @@ class IslandPipe {
                 wchar_t message[512]{};
                 auto n=io(1,message,sizeof(message));
                 if(n>=2&&n%2==0&&message[n/2-1]==L'\n'){
-                    {std::lock_guard lock(guard);pending.assign(message,n/2-1);reply.clear();}
-                    PostMessageW(owner,request,0,0);
                     Text result;
-                    for(int i=0;i<60&&!stop.stop_requested();i++){
-                        Sleep(5);std::lock_guard lock(guard);if(!reply.empty()){result.swap(reply);break;}
+                    {
+                        // Поток сервера ждёт сигнал, а не очередной квант Sleep.
+                        // Номер защищает новый запрос от старого сообщения окна.
+                        std::unique_lock lock(guard);
+                        pending.assign(message,n/2-1);reply.clear();
+                        if(PostMessageW(owner,request,++serial,0)){
+                            answered.wait_for(lock,std::chrono::milliseconds(300),[&]{return !reply.empty()||stop.stop_requested();});
+                            result.swap(reply);
+                        }
+                        pending.clear();
                     }
-                    {std::lock_guard lock(guard);pending.clear();}
                     if(!result.empty()&&io(2,result.data(),DWORD(result.size()*2)))
                         io(1,message,2); // Клиент закрывает соединение после получения ответа.
                 }
@@ -91,10 +105,23 @@ class IslandPipe {
 public:
     static constexpr UINT request=WM_APP+109;
     void start(HWND window){thread=std::jthread([this,window](std::stop_token stop){serve(stop,window);});}
-    void stop(){thread.request_stop();if(thread.joinable())thread.join();}
-    void dispatch(DeviceManager& manager){
+    void stop(){thread.request_stop();answered.notify_all();if(thread.joinable())thread.join();}
+    bool dispatch(DeviceManager& manager,WPARAM ticket=0){
         std::lock_guard lock(guard);
-        if(!pending.empty()){reply=process(manager,pending);pending.clear();}
+        if(pending.empty() || (ticket && ticket!=serial))return false;
+        bool scan=pending==L"JDC/1\tSCAN";
+        reply=process(manager,scan?L"JDC/1\tLIST":pending);
+        pending.clear();answered.notify_one();
+        return scan;
+    }
+    // Когда окно Display Control скрыто, острову также нужны актуальные
+    // данные DDC. Один запрос в две секунды независимо от частоты LIST.
+    void refresh(DeviceManager& manager){
+        auto now=GetTickCount64();
+        if(now-sampled<2200 || manager.scanning)return;
+        sampled=now;
+        manager.ddc.post({monitor::Operation::poll});
+        if(manager.television.online)manager.tv.post({webos::Task::poll});
     }
     Text process(DeviceManager& manager,const Text& command){
         const Text error=L"JDC/1\tERROR\n";
@@ -104,7 +131,12 @@ public:
         if(!applied&&(fields.size()!=5||fields[0]!=L"JDC/1"||fields[1]!=L"SET"||
             command.back()==L'\t'||!valid(fields[2])||!valid(fields[4])))return error;
         Text result=L"JDC/1\tOK\n";
-        for(auto& device:manager.list()){
+        auto entries=manager.list();
+        // Не показываем в острове дубликаты HDMI без DDC и ещё не
+        // сопряжённые ТВ. Ввод кода остаётся в окне Display Control.
+        for(auto& device:entries){
+            if(device.id.starts_with(L"gtv:new:"))continue;
+            if(auto d=manager.screen(device.id);d && d->values.empty() && d->model.find(L"HAIER")!=Text::npos)continue;
             auto id=alias(device.id);
             auto title=device.title.substr(0,100);
             for(auto& c:title)if(c<32)c=L' ';
@@ -117,6 +149,10 @@ public:
                 if(auto m=d->get(F::mute))mute=*m==1?1:0;
                 input=field(d->get(F::input));
                 for(auto v:d->inputs)choices.push_back(std::to_wstring(v));
+            }else if(device.id==manager.android.id && manager.android.online()){
+                const auto& remote=manager.android.remote;
+                if(remote.volume())volume=remote.percent();
+                if((remote.features&64)&&remote.mute)mute=*remote.mute?1:0;
             }else if(tv.device.uuid==device.id&&tv.online){
                 using webos::Action;
                 if(tv.writable&&!tv.denied.contains(Action::brightness))brightness=tv.state.brightness;

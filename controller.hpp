@@ -47,6 +47,18 @@ public:
         view.status = L"Нет связи · повторное подключение";
     }
 
+    // Выполняется в том же потоке, что refresh и сохранение привязки.
+    // После сброса пустой UUID останавливает автоматические переподключения.
+    void forget(const Text& id){
+        eraseProfile(storageDirectory(),id);
+        std::erase_if(view.devices,[&](auto& d){return d.uuid==id;});
+        if(view.device.uuid!=id)return;
+        disconnect();
+        auto remaining=std::move(view.devices);
+        view={};view.devices=std::move(remaining);
+        mac.clear();paused=false;
+    }
+
     void scan() {
         view.devices = discover();
         view.discoveryTime=GetTickCount64();

@@ -9,7 +9,7 @@
 namespace webos {
 // Граница между GUI и шлюзом. Окно передаёт значения, без указателей на
 // элементы управления. Сеть и объекты WinRT принадлежат рабочему потоку.
-enum class Task { scan, select, manual, change, wake, poll, button, verify, media };
+enum class Task { scan, select, manual, change, wake, poll, button, verify, media, forget };
 struct Job {
     Task task;
     Device device{};
@@ -19,6 +19,7 @@ struct Job {
     display::Pulse pulse{};
 };
 constexpr UINT updated = WM_APP + 2;
+constexpr UINT forgetResult=WM_APP+111;
 constexpr UINT mediaResult=WM_APP+12;
 // Для фоновой команды другому ТВ открываем только подтверждённое ранее
 // соединение. Не меняем выбранный телевизор и не инициируем новое сопряжение.
@@ -71,6 +72,21 @@ class Worker {
     std::condition_variable signal;
     std::deque<Job> jobs;
     Snapshot result;
+    // Подписываемся на ближайший результат SSDP, даже если опрос уже идёт.
+    // Снимок сохраняется отдельно, чтобы следующий poll не затёр ответ до WM_APP.
+    unsigned requestedScan=0, completedScan=0;
+    bool scanning=false, scanFailed=false;
+    std::vector<Device> searchResults;
+    void finishScan(const Snapshot& snapshot,bool failed){
+        std::lock_guard guard(lock);
+        scanning=false;
+        if(!requestedScan)return;
+        searchResults.clear();
+        if(!failed)searchResults=snapshot.devices;
+        scanFailed=failed;
+        completedScan=requestedScan;
+        requestedScan=0;
+    }
     bool stopping = false;
     bool visible = false;
     std::thread thread;
@@ -95,6 +111,7 @@ class Worker {
                     signal.wait_for(guard, std::chrono::seconds(seconds), [&]{return stopping || !jobs.empty();});
                     if (stopping) return;
                     if (!jobs.empty()) { job = std::move(jobs.front()); jobs.pop_front(); }
+                    if(job.task==Task::scan)scanning=true;
                 }
                 display::Completion finish{job.pulse};
                 if(job.pulse.cancelled()) continue;
@@ -115,8 +132,16 @@ class Worker {
                     switch (job.task) {
                     case Task::scan:
                         controller.scan();
+                        finishScan(controller.snapshot(),false);
+                        // Не задерживаем выдачу списка на время повторного входа в LG.
+                        publish(controller.snapshot());
                         if (!controller.snapshot().device.uuid.empty()) controller.refresh();
                         break;
+                    case Task::forget:
+                        controller.forget(job.argument);
+                        publish(controller.snapshot());
+                        PostMessageW(window,forgetResult,TRUE,0);
+                        continue;
                     case Task::select: controller.choose(job.device); break;
                     case Task::manual: controller.choose(inspect(job.argument)); break;
                     case Task::wake:
@@ -145,6 +170,8 @@ class Worker {
                     }
                     publish(controller.snapshot());
                 } catch (...) {
+                    if(job.task==Task::forget){PostMessageW(window,forgetResult,FALSE,0);continue;}
+                    if(job.task==Task::scan)finishScan(controller.snapshot(),true);
                     if (job.task == Task::change) controller.disconnect();
                     auto failed = controller.snapshot();
                     failed.failed=true;
@@ -160,6 +187,26 @@ class Worker {
     }
 public:
     void start(HWND window) { thread = std::thread([this,window]{ run(window); }); }
+    void search(unsigned ticket){
+        std::lock_guard guard(lock);
+        requestedScan=ticket;
+        if(!scanning && std::none_of(jobs.begin(),jobs.end(),[](auto& j){return j.task==Task::scan;})){
+            jobs.push_front({Task::scan});
+            signal.notify_one();
+        }
+    }
+    bool readSearch(unsigned ticket,std::vector<Device>& found,bool& failed){
+        std::lock_guard guard(lock);
+        if(!ticket || completedScan!=ticket)return false;
+        found=searchResults;
+        failed=scanFailed;
+        return true;
+    }
+    void forget(const Text& id){
+        std::lock_guard guard(lock);
+        jobs.push_back({Task::forget,{},Action{},0,id});
+        signal.notify_one();
+    }
     void post(Job job) {
         std::lock_guard guard(lock);
         if (jobs.size() < 12) jobs.push_back(std::move(job));

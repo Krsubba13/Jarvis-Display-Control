@@ -256,6 +256,27 @@ end;
 
 // Не удаляем деревья каталогов. Ограничиваемся известными форматами имён,
 // пропускаем ссылки и чужие файлы. RemoveDir удаляет только пустую папку.
+// При явно выбранной очистке удаляем только профили Google TV со
+// штатным именем SHA-256. Ссылки, каталоги и посторонние файлы сохраняем.
+procedure ClearGoogle(Path: String);
+var F: TFindRec; I: Integer; Valid: Boolean;
+begin
+  if not IsRealFolder(Path) then Exit;
+  if FindFirst(Path + '\*.dpapi', F) then try
+    repeat
+      Valid := ((F.Attributes and $410) = 0) and (Length(F.Name) = 70) and
+        (Copy(F.Name,65,6) = '.dpapi');
+      if Valid then
+        for I := 1 to 64 do
+          if Pos(F.Name[I], '0123456789abcdef') = 0 then Valid := False;
+      if Valid then DeleteFile(Path + '\' + F.Name);
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+  RemoveDir(Path);
+end;
+
 procedure ClearProfile;
 var Base, UI, TV, Stem, Ext: String; F: TFindRec;
 begin
@@ -266,10 +287,12 @@ begin
   if IsRealFolder(UI) then begin
     DeleteFile(UI + '\settings.json');
     DeleteFile(UI + '\settings.json.tmp');
+    ClearGoogle(UI + '\GoogleTV');
     RemoveDir(UI);
   end;
   if IsRealFolder(TV) then begin
     DeleteFile(TV + '\selected.txt');
+    DeleteFile(TV + '\migration.done');
     if FindFirst(TV + '\*', F) then try
       repeat
         if (F.Attributes and $410) = 0 then begin

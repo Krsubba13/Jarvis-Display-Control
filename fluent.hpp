@@ -1,7 +1,7 @@
 ﻿// Координаты интерактивных областей общие для отрисовки и обработки мыши.
 // Состояние наведения живёт только в UI, диспетчеры оборудования его не видят.
 using Link=display::Link;
-enum class Sheet { none,devices,light,audio,step,input };
+enum class Sheet { none,devices,light,audio,step,input,search,manual };
 Sheet sheet=Sheet::none;
 int cursorX=-1,cursorY=-1,pressX=-1,pressY=-1,firstRow=0,focusRow=-1;
 
@@ -21,6 +21,7 @@ Color interactive(Color base,int x,int y,int w,int h) {
     return blend(base,accent,pressed(x,y,w,h)?19:hover(x,y,w,h)?9:0);
 }
 void card(Graphics& g,int x,int y,int w,int h,bool live=false,int radius=14) {
+    radius=std::min(h/2,radius+6);
     // Полупрозрачные слои дают мягкую тень без размытия всего окна.
     box(g,x-1,y+2,w+2,h+2,radius+1,Color(dark?24:7,0,9,24));
     box(g,x,y+1,w,h+1,radius,Color(dark?32:10,0,9,24));
@@ -76,22 +77,24 @@ void updateTransition() {
     InvalidateRect(window,nullptr,FALSE);
 }
 void tabs(Graphics& g) {
-    box(g,18,79,356,40,12,blend(background,line,42));
+    // Капсула навигации и инверсная активная вкладка повторяют
+    // принцип Jarvis Island. Переход перемещает единую подложку.
+    box(g,18,79,356,40,20,blend(background,line,35));
     int left=21+int(117*tabPosition),w=114+int(117*tabPosition);
-    card(g,left,82,w,34,false,10);
-    if(hover(21,82,114,34) && settingsPage) box(g,21,82,114,34,10,interactive(background,21,82,114,34));
-    if(hover(138,82,231,34) && !settingsPage) box(g,138,82,231,34,10,interactive(background,138,82,231,34));
-    symbol(g,L"\xE9D9",31,82,25,34,settingsPage?muted:accent,14);
-    label(g,L"Панель",60,82,74,34,settingsPage?muted:accent,14,true);
-    symbol(g,L"\xE713",147,82,26,34,settingsPage?accent:muted,15);
-    label(g,L"Устройства и управление",177,82,190,34,settingsPage?accent:muted,14,true);
+    box(g,left,82,w,34,17,ink);
+    Color first=settingsPage?(hover(21,82,114,34)?accent:ink):background;
+    Color second=!settingsPage?(hover(138,82,231,34)?accent:ink):background;
+    symbol(g,L"\xE9D9",31,82,25,34,first,14);
+    label(g,L"Панель",60,82,74,34,first,14,true);
+    symbol(g,L"\xE713",147,82,26,34,second,15);
+    label(g,L"Устройства и управление",177,82,190,34,second,14,true);
 }
 void toggle(Graphics& g,int y,bool on) {
     box(g,323,y,44,23,12,interactive(on?accent:line,18,y-8,356,39));
     box(g,on?346:326,y+3,17,17,9,on?surface:muted);
 }
 void button(Graphics& g,int x,int y,int w,int h,const Text& title,bool enabled=true) {
-    box(g,x,y,w,h,10,enabled?interactive(tint,x,y,w,h):line);
+    box(g,x,y,w,h,h/2,enabled?interactive(tint,x,y,w,h):line);
     label(g,title,x,y,w,h,enabled?accent:muted,14,true,true);
 }
 void sliderRow(Graphics& g,int y,Text glyph,Text title,int value,bool enabled,bool held,bool remote=false) {
@@ -106,7 +109,10 @@ void sliderRow(Graphics& g,int y,Text glyph,Text title,int value,bool enabled,bo
     box(g,40,track-h/2,312,h,h/2,line);
     if(value<0) return;
     int length=std::clamp(value,0,100)*312/100;
-    box(g,40,track-h/2,length,h,h/2,color);
+    if(enabled && dark && length>0){
+        LinearGradientBrush neon(Point(40,track),Point(352,track),accent,Color(0xffbd9aff));
+        g.FillRectangle(&neon,40,track-h/2,length,h);
+    }else box(g,40,track-h/2,length,h,h/2,color);
     int x=40+length,core=held?5:hot?8:6;
     box(g,x-11,track-9,22,22,11,Color(46,0,0,0));
     box(g,x-10,track-10,20,20,10,blend(surface,line,75));
@@ -114,17 +120,17 @@ void sliderRow(Graphics& g,int y,Text glyph,Text title,int value,bool enabled,bo
     box(g,x-core,track-core,core*2,core*2,core,color);
 }
 void refreshButton(Graphics& g,int y) {
-    box(g,326,y,48,58,14,interactive(tint,326,y,48,58));
+    box(g,326,y+5,48,48,24,interactive(tint,326,y,48,58));
     symbol(g,L"\xE72C",326,y,48,58,accent,19);
 }
 void titleBar(Graphics& g,Link status,const Text& summary,bool power) {
-    box(g,18,18,44,44,13,accent);
-    symbol(g,L"\xE7F4",18,18,44,44,surface,23);
+    box(g,18,18,44,44,22,tint);
+    symbol(g,L"\xE7F4",18,18,44,44,accent,23);
     label(g,L"Jarvis Display Control",74,11,267,32,ink,20,true);
     dot(g,77,52,status);
     label(g,summary,94,42,power?225:280,26,muted,13);
     if(power) {
-        card(g,329,18,44,44,true,14);
+        card(g,329,18,44,44,true,16);
         symbol(g,L"\xE7E8",329,18,44,44,accent,19);
     }
 }

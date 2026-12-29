@@ -4,6 +4,10 @@ Report issues against the latest stable release. Use **Security → Report a vul
 
 Never attach raw device lists, pairing responses, packet captures, full logs, registry exports, screenshots containing network addresses, or anything from the Jarvis application data directory.
 
+## Google TV
+
+Google TV discovery is unauthenticated. Pair only with a TV you can see. The on-screen code binds the pairing exchange to the keys of both peers. A stored SHA-256 public key pin is required on the control channel. A changed pin stops commands until you verify the TV and pair again. Client credentials and endpoint details are protected with per-user DPAPI in the DisplayControl/GoogleTV directory. Schannel uses a temporary Windows key container during a session. An abnormal process exit can leave a container behind. Never upload profile files, pairing codes or certificates.
+
 ## Trust boundaries
 
 - Use TV control only on a trusted LAN. SSDP and device UUIDs are discovery and identification mechanisms. They cannot authenticate a network peer. WSS uses Windows certificate checks. After successful secure registration, the saved WSS marker blocks a later switch to WS for that UUID.

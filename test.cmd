@@ -1,7 +1,7 @@
 ﻿@echo off
 setlocal
 pushd "%~dp0"
-for %%T in (json_test protocol_test authorization_test repeat_test) do (
+for %%T in (json_test protocol_test authorization_test repeat_test island_test google_test) do (
     %%T.exe || goto failed
 )
 display_test.exe || goto failed

@@ -5,9 +5,9 @@
 namespace webos {
 // Последний адрес служит подсказкой для быстрого старта. Только совпадение
 // UUID разрешает использование сохранённого для телевизора ключа.
-inline Device selected() {
+inline Device selected(const std::filesystem::path& root=storageDirectory()) {
     Device device{};
-    std::ifstream input(storageDirectory() / "selected.txt");
+    std::ifstream input(root / "selected.txt");
     std::string id, ip;
     if (input >> id >> ip >> device.secure) {
         device.uuid = winrt::to_hstring(id);
@@ -15,6 +15,35 @@ inline Device selected() {
         if (validId(device.uuid) && localAddress(device.ip)) return device;
     }
     return {};
+}
+
+// Удаляем только файлы известного UUID. Старый адрес мог перейти другому
+// устройству, поэтому его запись удаляем лишь при совпадении ключей DPAPI.
+// Флаг запрета понижения WSS сохраняем и после удаления сопряжения.
+inline void eraseProfile(const std::filesystem::path& root,const Text& id){
+    if(!validId(id))throw std::runtime_error("uuid");
+    auto saved=selected(root);
+    auto key=root/(id+L".dpapi");
+    if(saved.uuid==id){
+        auto old=root/(saved.ip+L".dpapi");
+        if(std::filesystem::exists(old)){
+            bool same=false;
+            try{
+                auto a=KeyStore(key).load();
+                auto b=KeyStore(old).load();
+                same=!a.empty() && a==b;
+                SecureZeroMemory(a.data(),a.size());
+                SecureZeroMemory(b.data(),b.size());
+            }catch(...){}
+            if(same)std::filesystem::remove(old);
+        }
+        // После явного сброса нельзя подставить ключ из старого профиля
+        // по IP при следующем запуске. Маркер не содержит данных устройства.
+        std::ofstream marker(root/L"migration.done");
+        if(!(marker<<"1"))throw std::runtime_error("migration");
+    }
+    for(auto suffix:{L".mac",L".readonly",L".dpapi"})std::filesystem::remove(root/(id+suffix));
+    if(saved.uuid==id)std::filesystem::remove(root/L"selected.txt");
 }
 
 inline void remember(const Device& device) {
@@ -60,7 +89,7 @@ inline Transport connectDevice(const Device& device, bool repair = false) {
     auto legacy = root / (device.ip + L".dpapi");
     // Перенос старого файла выполняется только при первом выборе. После
     // успешной регистрации создаём независимую запись с именем UUID.
-    bool migrate = !repair && previous.uuid.empty() && !std::filesystem::exists(file)
+    bool migrate = !repair && previous.uuid.empty() && !std::filesystem::exists(root/L"migration.done") && !std::filesystem::exists(file)
         && std::filesystem::exists(legacy);
     KeyStore store(migrate ? legacy : file);
     auto channel = authorizeWith([&]{
