@@ -4,10 +4,15 @@
 param(
     [string]$IsccPath,
     [ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$CertificateThumbprint,
-    [uri]$TimestampUrl
+    [uri]$TimestampUrl,
+    [switch]$SelfSignedPreview
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+if ($SelfSignedPreview) {
+    if (!$CertificateThumbprint) {throw 'Specify a preview signing certificate'}
+    . "$PSScriptRoot\VerifyPreview.ps1"
+}
 $root=Split-Path -Parent $PSScriptRoot
 $work=Join-Path $PSScriptRoot 'work'
 $dist=Join-Path $root 'dist'
@@ -60,7 +65,9 @@ foreach ($app in $apps.Keys) {
     }
     if ($CertificateThumbprint) {
         & $tool @sign $binary
-        if ($LASTEXITCODE -or (Get-AuthenticodeSignature $binary).Status -ne 'Valid') {throw "Ошибка подписи $app"}
+        if ($LASTEXITCODE) {throw "SignTool failed: $app"}
+        if ($SelfSignedPreview) {Test-JarvisPreviewSignature $binary $CertificateThumbprint}
+        elseif ((Get-AuthenticodeSignature $binary).Status -ne 'Valid') {throw "Ошибка подписи $app"}
     }
 }
 $arguments+=Join-Path $PSScriptRoot 'JarvisDisplayControl.iss'
@@ -68,7 +75,8 @@ $arguments+=Join-Path $PSScriptRoot 'JarvisDisplayControl.iss'
 if ($LASTEXITCODE) {throw "Ошибка Inno Setup $LASTEXITCODE"}
 $name='JarvisDisplayControl_Setup.exe'
 $setup=Join-Path $work $name
-if ($CertificateThumbprint -and (Get-AuthenticodeSignature $setup).Status -ne 'Valid') {throw 'Неверная подпись установщика'}
+if ($SelfSignedPreview) {Test-JarvisPreviewSignature $setup $CertificateThumbprint}
+elseif ($CertificateThumbprint -and (Get-AuthenticodeSignature $setup).Status -ne 'Valid') {throw 'Неверная подпись установщика'}
 # Публикуем только прошедший сборку файл. Хеш вычисляется после подписи.
 Copy-Item -LiteralPath $setup -Destination $dist -Force
 $artifact=Get-Item (Join-Path $dist $name)

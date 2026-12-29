@@ -2,6 +2,10 @@
 
 [Русский](README.ru.md) · [Download for Windows 11 x64](https://github.com/Krsubba13/Jarvis-Display-Control/releases/latest) · [Changes](CHANGELOG.md)
 
+[Windows 11 x64 preview 1.1.5](https://github.com/Krsubba13/Jarvis-Display-Control/releases/tag/v1.1.5) uses a self-signed Jarvis certificate and a DigiCert timestamp. Windows can warn about an unknown publisher. Do not install the certificate as a trusted root. CI artifacts are unsigned.
+
+SHA-256 (Jarvis) `8EC27BEAC15BB01113CB67DA022B5768941F17DC8780771B42B7294F3C7EADBA`
+
 Control monitors, LG webOS and Google TV from one Windows tray panel. Select the display you want to adjust, then assign brightness and volume keys independently. The panel and the installer are in Russian.
 
 ![Monitor panel with LG UltraGear](docs/images/panel.png) ![Media key settings](docs/images/settings.png)

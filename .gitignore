@@ -27,6 +27,7 @@
 !/installer/Jarvis.ico
 !/installer/JarvisDisplayControl.iss
 !/installer/MakeIcon.ps1
+!/installer/VerifyPreview.ps1
 !/installer/README.md
 !/installer/version.txt
 *.dpapi

@@ -2,6 +2,10 @@
 
 [English](README.md) · [Скачать для Windows 11 x64](https://github.com/Krsubba13/Jarvis-Display-Control/releases/latest) · [История версий](CHANGELOG.md)
 
+[Предварительная сборка 1.1.5 для Windows 11 x64](https://github.com/Krsubba13/Jarvis-Display-Control/releases/tag/v1.1.5) подписана самоподписанным сертификатом Jarvis с меткой времени DigiCert. Windows может предупредить о неизвестном издателе. Не добавляйте сертификат в доверенные корневые центры. Автоматические сборки CI не подписаны.
+
+SHA-256 (Jarvis) `8EC27BEAC15BB01113CB67DA022B5768941F17DC8780771B42B7294F3C7EADBA`
+
 Панель в системном трее управляет монитором, LG webOS и Google TV. Можно открыть один дисплей на панели, назначить клавиши яркости другому и оставить управление звуком Windows.
 
 ![Панель монитора LG UltraGear](docs/images/panel.png) ![Назначения клавиш](docs/images/settings.png)

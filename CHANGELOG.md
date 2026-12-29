@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.5 — preview
+
+- New Windows 11 icons for the app, tray and installer. Self-signed SHA-256 Authenticode release with RFC 3161 timestamps. GitHub Actions builds remain unsigned.
+
 ## 1.1.4 — unsigned preview
 
 - Restore the tray exit menu and use an outline icon with a transparent center.
