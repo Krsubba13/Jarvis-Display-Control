@@ -1,9 +1,11 @@
 #pragma once
 #include <windows.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Data.Json.h>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <set>
 #pragma comment(lib,"windowsapp.lib")
 
 namespace display {
@@ -14,6 +16,7 @@ struct Preferences {
     bool enabled=true;
     Text brightness=L"ultragear", volume=L"windows", panel;
     int step=5;
+    std::set<Text> hidden;
 };
 // Открепляем только назначения удаляемого устройства. Значение none
 // оставляет панель без цели, даже если в фоне ещё подключён другой LG.
@@ -38,6 +41,8 @@ public:
             result.brightness=json.GetNamedString(L"brightness");
             result.volume=json.GetNamedString(L"volume");
             result.panel=json.GetNamedString(L"panel");
+            if(json.HasKey(L"hidden")) for(auto item:json.GetNamedArray(L"hidden"))
+                result.hidden.emplace(item.GetString().c_str());
             double step=json.GetNamedNumber(L"step");
             if(step<1 || step>25) throw std::runtime_error("step");
             result.step=int(step);
@@ -55,6 +60,9 @@ public:
         json.SetNamedValue(L"brightness",JsonValue::CreateStringValue(options.brightness));
         json.SetNamedValue(L"volume",JsonValue::CreateStringValue(options.volume));
         json.SetNamedValue(L"panel",JsonValue::CreateStringValue(options.panel));
+        JsonArray hidden;
+        for(auto& id:options.hidden)hidden.Append(JsonValue::CreateStringValue(id));
+        json.SetNamedValue(L"hidden",hidden);
         json.SetNamedValue(L"step",JsonValue::CreateNumberValue(options.step));
         std::filesystem::create_directories(path.parent_path());
         auto tmp=path;

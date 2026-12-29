@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4 — unsigned preview
+
+- Restore the tray exit menu and use an outline icon with a transparent center.
+- Reconnect a sole paired Google TV independently of key routing. Hide removed displays until a manual refresh. Temporary discovery addresses are hidden only for the current process.
+
 ## 1.1.3 · local build
 
 - Forget a saved LG or Google TV from Devices, including an offline TV. Clear the local pairing and its key assignments after confirmation. Disconnected monitors can also be removed from the session list.

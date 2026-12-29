@@ -1,4 +1,4 @@
-﻿#define NOMINMAX
+#define NOMINMAX
 #define UNICODE
 #define _UNICODE
 #include "device_manager.hpp"
@@ -357,7 +357,22 @@ LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l) {
             devices.ddc.post({monitor::Operation::scan});
         return 0;
     case trayEvent:
-        if (l == WM_LBUTTONUP || l == WM_RBUTTONUP) show();
+        if (LOWORD(l)==WM_LBUTTONUP) show();
+        else if (!menuOpen && (LOWORD(l)==WM_RBUTTONUP || LOWORD(l)==WM_CONTEXTMENU)) {
+            POINT pt{}; GetCursorPos(&pt);
+            auto popup=CreatePopupMenu();
+            if(!popup)return 0;
+            AppendMenuW(popup,MF_STRING,1,L"Открыть Display Control");
+            AppendMenuW(popup,MF_STRING,2,L"Выход");
+            menuOpen=true;
+            SetForegroundWindow(handle);
+            int command=TrackPopupMenu(popup,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,handle,nullptr);
+            DestroyMenu(popup);
+            menuOpen=false;
+            PostMessageW(handle,WM_NULL,0,0);
+            if(command==1)show();
+            if(command==2)PostMessageW(handle,WM_APP+73,0,0);
+        }
         return 0;
     case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE && !menuOpen && window) hide(); break;
     case WM_SETTINGCHANGE: case WM_THEMECHANGED: if (window) theme(); break;
@@ -509,6 +524,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR options,int) {
     winrt::init_apartment(winrt::apartment_type::single_threaded);
     config=std::make_unique<display::Configuration>(storageDirectory().parent_path()/L"DisplayControl"/L"settings.json");
     preferences=config->load();
+    devices.dismissed=preferences.hidden;
     keyError=hotkeys.configure(window,preferences);
     devices.start(window,google_tv::validId(preferences.panel)?preferences.panel:preferences.volume);
     islandPipe.start(window);

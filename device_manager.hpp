@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "worker.hpp"
 #include "monitor_worker.hpp"
 #include "hotkeys.hpp"
@@ -33,7 +33,7 @@ public:
     std::set<Text> dismissed;
     void forgetCached(const Text& id){
         known.erase(id);faults.erase(id);
-        if(webos::validId(id))dismissed.insert(id);
+        dismissed.insert(id);
     }
     // Имена оставляем в списке при потере связи, но не считаем их
     // доказательством доступности и не используем для адресации команд.

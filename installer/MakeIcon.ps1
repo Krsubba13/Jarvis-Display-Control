@@ -1,4 +1,4 @@
-﻿# Единый значок панели, трея и установщика. Светлый контур сохраняет силуэт на тёмной панели задач.
+﻿# Прозрачный контур монитора для трея и установщика.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
 function Add-RoundedBox($Graphics,$Color,$X,$Y,$Width,$Height,$Radius) {
@@ -15,9 +15,7 @@ function Add-RoundedBox($Graphics,$Color,$X,$Y,$Width,$Height,$Radius) {
     } finally { $path.Dispose(); $brush.Dispose() }
 }
 $sizes=16,20,24,32,40,48,64,96,128,256
-$rim=[Drawing.Color]::FromArgb(156,170,189)
 $dark=[Drawing.Color]::FromArgb(20,25,35)
-$stand=[Drawing.Color]::FromArgb(137,153,173)
 $images=New-Object 'System.Collections.Generic.List[byte[]]'
 foreach ($size in $sizes) {
     $image=New-Object Drawing.Bitmap $size,$size
@@ -26,21 +24,11 @@ foreach ($size in $sizes) {
     try {
         $canvas.SmoothingMode='AntiAlias'
         $canvas.ScaleTransform(($size/64),($size/64))
-        Add-RoundedBox $canvas $rim 1 7 62 44 10
-        Add-RoundedBox $canvas $dark 4 10 56 38 8
-        $screen=[Drawing.Drawing2D.GraphicsPath]::new()
-        $shade=[Drawing.Drawing2D.LinearGradientBrush]::new(
-            [Drawing.Point]::new(8,14),[Drawing.Point]::new(56,44),
-            [Drawing.Color]::FromArgb(86,106,132),[Drawing.Color]::FromArgb(23,30,45))
-        try {
-            $screen.AddArc(8,14,10,10,180,90)
-            $screen.AddArc(46,14,10,10,270,90)
-            $screen.AddArc(46,34,10,10,0,90)
-            $screen.AddArc(8,34,10,10,90,90)
-            $screen.CloseFigure()
-            $canvas.FillPath($shade,$screen)
-        } finally { $shade.Dispose(); $screen.Dispose() }
-        Add-RoundedBox $canvas $stand 18 54 28 6 3
+        # Вырезаем центр без подложки, сохраняя альфа-канал.
+        Add-RoundedBox $canvas $dark 2 7 60 43 9
+        $canvas.CompositingMode='SourceCopy'
+        Add-RoundedBox $canvas ([Drawing.Color]::Transparent) 7 12 50 33 5
+        Add-RoundedBox $canvas $dark 18 54 28 5 2
         $image.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
         $images.Add($stream.ToArray())
     } finally { $stream.Dispose(); $canvas.Dispose(); $image.Dispose() }

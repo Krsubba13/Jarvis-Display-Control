@@ -10,7 +10,7 @@ These images come from the panel's own GDI+ render buffer with live LG UltraGear
 
 ## Forget a device · 1.1.3
 
-Open Devices and click the trash icon or select a row with the arrow keys and press Delete. Confirm to erase that TV's local pairing and return its assigned keys to Windows. Other assignments are preserved. Only disconnected monitors can be removed from the list.
+Open Devices and click the trash icon or select a row with the arrow keys and press Delete. Confirm to erase that TV's local pairing and return its assigned keys to Windows. Other assignments are preserved. In 1.1.4 you can also hide connected monitors until a manual refresh. Right-click the tray icon for Exit. A single trusted Google TV reconnects independently of monitor and volume assignments.
 
 This leaves TV settings intact. A reachable TV may be discovered again and requires pairing for control. The WSS downgrade guard remains in place.
 

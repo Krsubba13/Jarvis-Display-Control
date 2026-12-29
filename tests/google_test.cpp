@@ -41,7 +41,20 @@ int main()try{
     prefs.volume=gId;prefs.brightness=L"ddc:test";prefs.panel=gId;
     display::clearAssignments(prefs,gId);
     require(prefs.panel==L"none" && prefs.volume==L"windows" && prefs.brightness==L"ddc:test");
+    // После перезапуска скрытая строка не возвращается от фонового опроса.
+    require(fs::create_directory(root));
+    display::Configuration config(root/L"options.json");
+    prefs.hidden.insert(L"ddc:test");
+    require(config.save(prefs) && config.load().hidden==prefs.hidden);
+    fs::remove(root/L"options.json");
+    fs::remove(root);
     display::DeviceManager cache;
+    cache.dismissed=prefs.hidden;
+    cache.known[L"ddc:test"]=L"Monitor";
+    require(cache.list().empty());
+    cache.dismissed.clear();
+    require(cache.list().size()==1);
+    cache.forgetCached(L"ddc:test");
     cache.known[oldId]=L"LG";
     require(cache.list().size()==1);
     cache.forgetCached(oldId);

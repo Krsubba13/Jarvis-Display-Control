@@ -284,7 +284,15 @@ class Gateway {
     }
     void run(std::stop_token stop){
         webos::Network network;
-        load();publish();
+        load();
+        // Восстанавливаем единственный доверенный пульт независимо от назначения
+        // горячих клавиш. Явный выбор пользователя всегда имеет приоритет.
+        {
+            std::lock_guard lock(guard);
+            if(!selection && state.saved.size()==1)
+                selection=Selection{state.saved.begin()->first,{},false};
+        }
+        publish();
         ULONGLONG retry=0;
         while(!stop.stop_requested()){
             bool pairingNow=false,explicitAddress=false;

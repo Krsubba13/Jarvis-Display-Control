@@ -1,4 +1,4 @@
-﻿// Частные элементы панели Display Control. Используют общую палитру,
+// Частные элементы панели Display Control. Используют общую палитру,
 // масштабирование и примитивы GDI+ из tray.cpp.
 using monitor::Feature;
 display::DeviceManager devices;
@@ -95,6 +95,10 @@ bool ready(){return currentLink()==Link::online;}
 void change(Action action,int value,Text argument);
 void rescan() {
     hotkeys.reset();
+    // Только явное обновление возвращает скрытые устройства в список.
+    devices.dismissed.clear();
+    preferences.hidden.clear();
+    saveOptions();
     devices.rescan();
     monitorMessage.clear();
     InvalidateRect(window,nullptr,FALSE);
@@ -222,8 +226,10 @@ std::vector<Choice> choices() {
 }
 
 bool removable(const Choice& row){
-    if(sheet!=Sheet::devices || !row.device)return false;
-    if(display::isMonitor(row.id))return !devices.screen(row.id);
+    if(sheet!=Sheet::devices)return false;
+    if(row.id.starts_with(L"gtv:new:"))return true;
+    if(!row.device)return false;
+    if(display::isMonitor(row.id))return true;
     return webos::validId(row.id) || devices.android.saved.contains(row.id);
 }
 // Результат шлюза приходит после закрытия сеанса и удаления локального
@@ -234,10 +240,9 @@ void removalFinished(bool ok){
     if(ok){
         devices.forgetCached(id);
         if(!removingEndpoint.empty())devices.dismissed.insert(removingEndpoint);
-        auto before=preferences;
+        if(!id.starts_with(L"gtv:new:"))preferences.hidden.insert(id);
         display::clearAssignments(preferences,id);
-        if(before.panel!=preferences.panel || before.brightness!=preferences.brightness ||
-            before.volume!=preferences.volume)saveOptions(true);
+        saveOptions(true);
         if(noPanel())picturePanel=false;
         if(webos::validId(id))std::erase_if(foundLG,[&](auto& d){return d.uuid==id;});
         focusRow=-1;
@@ -254,7 +259,7 @@ void askRemoval(int index){
     if(menuOpen || !removing.empty() || index<0 || index>=int(rows.size()) || !removable(rows[index]))return;
     // Сохраняем ID до модального окна: при фоновом поиске строки меняют порядок.
     auto id=rows[index].id;
-    bool monitor=display::isMonitor(id);
+    bool monitor=display::isMonitor(id) || id.starts_with(L"gtv:new:");
     Text prompt=L"Удалить «"+rows[index].title+L"» из списка устройств?";
     if(!monitor)prompt+=L"\n\nЛокальный ключ сопряжения будет удалён. При следующем подключении потребуется подтверждение на ТВ.";
     if(preferences.volume==id || preferences.brightness==id)
@@ -262,7 +267,7 @@ void askRemoval(int index){
     menuOpen=true;
     int answer=MessageBoxW(window,prompt.c_str(),L"Удаление устройства",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
     menuOpen=false;
-    if(answer!=IDYES || (monitor && devices.screen(id)))return;
+    if(answer!=IDYES)return;
     hotkeys.reset();removing=id;removingEndpoint.clear();
     if(monitor)removalFinished(true);
     else if(google_tv::validId(id)){
@@ -339,6 +344,7 @@ void pick(int index) {
     auto id=list[index].id;
     if(id==L"scan"){startSearch();return;}
     devices.dismissed.erase(id);
+    preferences.hidden.erase(id);
     auto type=sheet;
     openSheet(Sheet::none);
     if(type==Sheet::step) {preferences.step=std::stoi(id); saveOptions(true);return;}
