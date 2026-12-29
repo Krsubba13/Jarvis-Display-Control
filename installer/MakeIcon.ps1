@@ -1,9 +1,11 @@
-﻿# Прозрачный контур монитора для трея и установщика.
+﻿# Векторный значок Windows 11. Каждую плотность отрисовываем отдельно.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
-function Add-RoundedBox($Graphics,$Color,$X,$Y,$Width,$Height,$Radius) {
+function Add-RoundedBox($Graphics,$X,$Y,$Width,$Height,$Radius,$Start,$End) {
     $path=New-Object System.Drawing.Drawing2D.GraphicsPath
-    $brush=New-Object System.Drawing.SolidBrush $Color
+    $rect=[Drawing.RectangleF]::new($X-1,$Y-1,$Width+2,$Height+2)
+    $brush=[Drawing.Drawing2D.LinearGradientBrush]::new($rect,
+        [Drawing.ColorTranslator]::FromHtml($Start),[Drawing.ColorTranslator]::FromHtml($End),65.0)
     try {
         $d=$Radius*2
         $path.AddArc($X,$Y,$d,$d,180,90)
@@ -15,7 +17,7 @@ function Add-RoundedBox($Graphics,$Color,$X,$Y,$Width,$Height,$Radius) {
     } finally { $path.Dispose(); $brush.Dispose() }
 }
 $sizes=16,20,24,32,40,48,64,96,128,256
-$dark=[Drawing.Color]::FromArgb(20,25,35)
+
 $images=New-Object 'System.Collections.Generic.List[byte[]]'
 foreach ($size in $sizes) {
     $image=New-Object Drawing.Bitmap $size,$size
@@ -24,11 +26,14 @@ foreach ($size in $sizes) {
     try {
         $canvas.SmoothingMode='AntiAlias'
         $canvas.ScaleTransform(($size/64),($size/64))
-        # Вырезаем центр без подложки, сохраняя альфа-канал.
-        Add-RoundedBox $canvas $dark 2 7 60 43 9
-        $canvas.CompositingMode='SourceCopy'
-        Add-RoundedBox $canvas ([Drawing.Color]::Transparent) 7 12 50 33 5
-        Add-RoundedBox $canvas $dark 18 54 28 5 2
+        # Металлическая опора и экран с двумя слоями голубого стекла.
+        Add-RoundedBox $canvas 26 42 12 14 2 '#29395F' '#91B7ED'
+        Add-RoundedBox $canvas 16 54 32 5 2 '#ABDAFF' '#5067AC'
+        Add-RoundedBox $canvas 2 6 60 42 7 '#456AA5' '#111F55'
+        Add-RoundedBox $canvas 5 9 54 35 5 '#53EBFF' '#0741D6'
+        Add-RoundedBox $canvas 11 15 42 23 5 '#137EEB' '#241FA3'
+        Add-RoundedBox $canvas 15 24 34 4 2 '#83CDFF' '#669EFF'
+        Add-RoundedBox $canvas 31 20 12 12 6 '#FFFFFF' '#CEF4FF'
         $image.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
         $images.Add($stream.ToArray())
     } finally { $stream.Dispose(); $canvas.Dispose(); $image.Dispose() }
